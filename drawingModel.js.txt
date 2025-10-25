@@ -1,0 +1,87 @@
+//drawingModel.js
+
+const mongoose = require("mongoose");
+
+const drawingSchema = new mongoose.Schema({
+  title: {
+    type: String,
+    required: true
+  },
+  canvasData: {
+    type: String,
+    required: true
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+module.exports = mongoose.model("Drawing", drawingSchema);
+
+//drawingController.js
+
+const Drawing = require('../models/drawingModel');
+
+exports.createDrawing = async (req, res) => {
+  try {
+    const { title, canvasData } = req.body;
+
+    if (!title || !canvasData) {
+      return res.status(400).json({ message: 'Both title and canvasData are required' });
+    }
+
+    if (!canvasData.startsWith('data:image/png;base64,')) {
+      return res.status(400).json({ message: 'Invalid canvas data format' });
+    }
+
+    const drawing = await Drawing.create({ title, canvasData });
+    res.status(201).json({ message: 'Drawing saved successfully', drawing });
+
+  } catch (err) {
+    res.status(500).json({ message: 'Internal Server Error', error: err.message });
+  }
+};
+
+exports.getDrawings = async (req, res) => {
+  try {
+    const drawings = await Drawing.find().sort({ createdAt: -1 });
+    res.status(200).json({
+      message: 'Drawings retrieved successfully',
+      drawings,
+      count: drawings.length
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Internal Server Error', error: err.message });
+  }
+};
+
+
+//drawingRouter.js
+const express = require("express");
+const router = express.Router();
+const drawingController = require("../controllers/drawingController");
+
+router.post("/drawings", drawingController.createDrawing);
+router.get("/drawings", drawingController.getDrawings);
+
+module.exports = router;
+
+//index.js
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+const drawingRouter = require('./routers/drawingRouter');
+
+const app = express();
+app.use(express.json());
+app.use(cors());
+app.use('/api', drawingRouter);
+
+mongoose.connect('mongodb://localhost:27017/artboarddb')
+  .then(() => console.log('MongoDB connected'))
+  .catch(err => console.log('DB error', err));
+
+app.listen(8080, () => console.log('Server running on port 8080'));
+
+
