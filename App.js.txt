@@ -1,0 +1,193 @@
+//App.js
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import Home from './Components/Home';
+import AddDrawing from './Components/AddDrawing';
+import ViewDrawing from './Components/ViewDrawing';
+import 'bootstrap/dist/css/bootstrap.min.css';
+import './App.css';
+
+export default function App() {
+  return (
+    <Router>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/add" element={<AddDrawing />} />
+        <Route path="/view" element={<ViewDrawing />} />
+      </Routes>
+    </Router>
+  );
+}
+
+//addDrawing.jsx
+
+import React, { useRef, useState, useEffect } from 'react';
+import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
+import { API_URL } from '../apiConfig';
+import './AddDrawing.css';
+
+export default function AddDrawing() {
+  const canvasRef = useRef(null);
+  const [title, setTitle] = useState('');
+  const [color, setColor] = useState('#000000');
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
+
+  // initialize canvas context with white background
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.beginPath();
+  }, []);
+
+  // Basic drawing implementation: draw while left mouse button pressed
+  const handleDraw = (e) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineTo(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
+  };
+
+  const handleSave = async () => {
+    setError('');
+
+    if (!title.trim()) {
+      setError('Please enter a title');
+      return;
+    }
+
+    try {
+      const canvasData = canvasRef.current.toDataURL('image/png');
+      await axios.post(`${API_URL}/drawings`, { title, canvasData });
+      navigate('/view');
+    } catch (err) {
+      setError('Error saving drawing');
+    }
+  };
+
+  return (
+    <div className="container text-center mt-5">
+      <h2>Create New Drawing</h2>
+
+      <div className="mb-3">
+        <label htmlFor="drawingTitle">Drawing Title</label>
+        <input
+          id="drawingTitle"
+          aria-label="Drawing Title"
+          type="text"
+          className="form-control"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </div>
+
+      <div className="mb-2">
+        <label htmlFor="colorPicker">Color:</label>{' '}
+        <input
+          id="colorPicker"
+          aria-label="Color:"
+          type="color"
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+        />
+      </div>
+
+      <canvas
+        ref={canvasRef}
+        width={600}
+        height={350}
+        onMouseMove={(e) => e.buttons === 1 && handleDraw(e)}
+        className="border my-3"
+      />
+
+      {error && <p className="text-danger">{error}</p>}
+
+      <div>
+        <button className="btn btn-success" onClick={handleSave}>Save Drawing</button>
+      </div>
+    </div>
+  );
+}
+
+//Home.jsx
+
+import React from 'react';
+import { Link } from 'react-router-dom';
+import './Home.css';
+
+export default function Home() {
+  return (
+    <div className="container text-center mt-5">
+      <h1>ArtBoard Canvas Application</h1>
+      <div className="mt-4">
+        <Link to="/add" className="btn btn-primary mx-2">Create Drawing</Link>
+        <Link to="/view" className="btn btn-success mx-2">View Drawings</Link>
+      </div>
+    </div>
+  );
+}
+
+//ViewDrawing.jsx
+
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { API_URL } from '../apiConfig';
+import './ViewDrawing.css';
+
+export default function ViewDrawing() {
+  const [drawings, setDrawings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setLoading(true);
+    axios.get(`${API_URL}/drawings`)
+      .then((res) => {
+        // tests expect res.data.drawings and res.data.count
+        const data = res.data || {};
+        setDrawings(data.drawings || []);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError('Network Error — Unable to Fetch Drawings');
+        setLoading(false);
+      });
+  }, []);
+
+  if (loading) return <p>Loading drawings...</p>;
+  if (error) return <p>{error}</p>;
+
+  return (
+    <div className="container mt-5 text-center">
+      <h2>All Drawings</h2>
+
+      {drawings.length === 0 ? (
+        <p>No drawings found</p>
+      ) : (
+        <div className="row mt-4">
+          {drawings.map((d) => (
+            <div key={d._id} className="col-md-4 mb-3">
+              <div className="card">
+                <img src={d.canvasData} alt={d.title} className="card-img-top" />
+                <div className="card-body">
+                  <h5 className="card-title">{d.title}</h5>
+                  <p className="card-text">{new Date(d.createdAt).toLocaleString()}</p>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
